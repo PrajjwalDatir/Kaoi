@@ -19,14 +19,28 @@ export default class Command extends BaseCommand {
         if (!this.client.config.gkey) return void M.reply('No google API key set')
         if (!joined) return void M.reply('🔎 Provide a search term')
         const term = joined.trim()
-        const baseUrl = (process.env.GOOGLE_CSE_BASE_URL || 'https://www.googleapis.com/customsearch/v1')
-            .trim()
-            .replace(/\/+$/, '') || 'https://www.googleapis.com/customsearch/v1'
-        const cx = process.env.GOOGLE_CSE_CX || 'baf9bdb0c631236e5'
+        const rawBaseUrl = (process.env.GOOGLE_CSE_BASE_URL || 'https://www.googleapis.com/customsearch/v1').trim()
+        let endpointUrl: URL
+        try {
+            endpointUrl = new URL(rawBaseUrl || 'https://www.googleapis.com/customsearch/v1')
+        } catch {
+            return void M.reply('🔍 Invalid GOOGLE_CSE_BASE_URL: HTTPS endpoint required')
+        }
+        if (endpointUrl.protocol !== 'https:') {
+            return void M.reply('🔍 Invalid GOOGLE_CSE_BASE_URL: HTTPS endpoint required')
+        }
+        const cx = (process.env.GOOGLE_CSE_CX || 'baf9bdb0c631236e5').trim()
+        endpointUrl.searchParams.set('q', term)
+        endpointUrl.searchParams.set('key', this.client.config.gkey)
+        endpointUrl.searchParams.set('cx', cx)
         await axios
-            .get(
-                `${baseUrl}?q=${encodeURIComponent(term)}&key=${encodeURIComponent(this.client.config.gkey)}&cx=${encodeURIComponent(cx)}`
-            )
+            .get(endpointUrl.toString(), {
+                beforeRedirect: (options: { protocol?: string }) => {
+                    if (options.protocol && options.protocol !== 'https:') {
+                        throw new Error('Refusing insecure HTTP redirect for API key request')
+                    }
+                }
+            })
             .then((res) => {
                 if (res.status !== 200) return void M.reply(`🔍 Error: ${res.status}`)
                 const items = Array.isArray(res.data?.items) ? res.data.items : []
