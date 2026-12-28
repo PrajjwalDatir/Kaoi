@@ -19,15 +19,31 @@ export default class Command extends BaseCommand {
         if (!this.client.config.gkey) return void M.reply('No google API key set')
         if (!joined) return void M.reply('🔎 Provide a search term')
         const term = joined.trim()
+        const rawBaseUrl = (process.env.GOOGLE_CSE_BASE_URL || 'https://www.googleapis.com/customsearch/v1').trim()
+        let endpointUrl: URL
+        try {
+            endpointUrl = new URL(rawBaseUrl || 'https://www.googleapis.com/customsearch/v1')
+        } catch {
+            return void (await M.reply('🔍 Invalid GOOGLE_CSE_BASE_URL: HTTPS endpoint required'))
+        }
+        if (endpointUrl.protocol !== 'https:') {
+            return void (await M.reply('🔍 Invalid GOOGLE_CSE_BASE_URL: HTTPS endpoint required'))
+        }
+        const cx = (process.env.GOOGLE_CSE_CX || '').trim() || 'baf9bdb0c631236e5'
+        endpointUrl.searchParams.set('q', term)
+        endpointUrl.searchParams.set('key', this.client.config.gkey)
+        endpointUrl.searchParams.set('cx', cx)
         await axios
-            .get(
-                `https://www.googleapis.com/customsearch/v1?q=${term}&key=${this.client.config.gkey}&cx=baf9bdb0c631236e5`
-            )
+            .get(endpointUrl.toString(), {
+                maxRedirects: 0
+            })
             .then((res) => {
                 if (res.status !== 200) return void M.reply(`🔍 Error: ${res.status}`)
+                const items = Array.isArray(res.data?.items) ? res.data.items : []
+                if (!items.length) return void M.reply(`🔍 No results found for *${term}*`)
                 let result = ``
                 let index = 1
-                for (const item of res.data?.items) {
+                for (const item of items) {
                     result += `*👾${index}.Title* : ${item.title}\n*🔗Link* : ${item.link}\n*📖Snippet* : ${item.snippet}\n\n`
                     index++
                 }
