@@ -19,15 +19,21 @@ export default class Command extends BaseCommand {
         if (!this.client.config.gkey) return void M.reply('No google API key set')
         if (!joined) return void M.reply('🔎 Provide a search term')
         const term = joined.trim()
+        const baseUrl = (process.env.GOOGLE_CSE_BASE_URL || 'https://www.googleapis.com/customsearch/v1')
+            .trim()
+            .replace(/\/+$/, '') || 'https://www.googleapis.com/customsearch/v1'
+        const cx = process.env.GOOGLE_CSE_CX || 'baf9bdb0c631236e5'
         await axios
             .get(
-                `https://www.googleapis.com/customsearch/v1?q=${term}&key=${this.client.config.gkey}&cx=baf9bdb0c631236e5`
+                `${baseUrl}?q=${encodeURIComponent(term)}&key=${encodeURIComponent(this.client.config.gkey)}&cx=${encodeURIComponent(cx)}`
             )
             .then((res) => {
                 if (res.status !== 200) return void M.reply(`🔍 Error: ${res.status}`)
+                const items = Array.isArray(res.data?.items) ? res.data.items : []
+                if (!items.length) return void M.reply(`🔍 No results found for *${term}*`)
                 let result = ``
                 let index = 1
-                for (const item of res.data?.items) {
+                for (const item of items) {
                     result += `*👾${index}.Title* : ${item.title}\n*🔗Link* : ${item.link}\n*📖Snippet* : ${item.snippet}\n\n`
                     index++
                 }
